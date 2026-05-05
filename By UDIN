@@ -1,0 +1,206 @@
+--// SERVICES
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local PlaceId = game.PlaceId
+
+--// CONFIG
+local hopDelay = 40
+local autoKill = true
+local autoPunch = true
+local whitelist = {}
+
+--// LOCK POSITION
+local targetPos = Vector3.new(-26.72, 0.13, 60.01)
+
+task.spawn(function()
+	while true do
+		local char = player.Character
+		if char then
+			local root = char:FindFirstChild("HumanoidRootPart")
+			local humanoid = char:FindFirstChildOfClass("Humanoid")
+
+			if root and humanoid then
+				-- lock posisi
+				root.CFrame = CFrame.new(targetPos)
+
+				-- stop gerakan
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
+
+				-- freeze karakter
+				humanoid.WalkSpeed = 0
+				humanoid.JumpPower = 0
+				humanoid.AutoRotate = false
+			end
+		end
+
+		task.wait(0.15) -- jangan terlalu cepat biar gak berat
+	end
+end)
+
+--// GUI
+local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+
+local Frame = Instance.new("Frame", ScreenGui)
+Frame.Size = UDim2.new(0, 180, 0, 90)
+Frame.Position = UDim2.new(0.65, 0, 0.25, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(14, 14, 14)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+
+Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 10)
+
+local Stroke = Instance.new("UIStroke", Frame)
+Stroke.Thickness = 1
+Stroke.Color = Color3.fromRGB(220, 40, 40)
+Stroke.Transparency = 0.25
+
+--// TITLE (CENTER)
+local Title = Instance.new("TextLabel", Frame)
+Title.Size = UDim2.new(1, 0, 0, 18)
+Title.BackgroundTransparency = 1
+Title.Text = "PrivateUdinxz"
+Title.TextColor3 = Color3.fromRGB(220, 40, 40)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 13
+Title.TextXAlignment = Enum.TextXAlignment.Center
+
+--// KILLS (CENTER BESAR)
+local KillLabel = Instance.new("TextLabel", Frame)
+KillLabel.Size = UDim2.new(1, 0, 0, 28)
+KillLabel.Position = UDim2.new(0, 0, 0.32, 0)
+KillLabel.BackgroundTransparency = 1
+KillLabel.Text = "Kills: 0"
+KillLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+KillLabel.Font = Enum.Font.GothamBlack
+KillLabel.TextSize = 18
+KillLabel.TextXAlignment = Enum.TextXAlignment.Center
+
+--// SERVERHOP (CENTER)
+local HopLabel = Instance.new("TextLabel", Frame)
+HopLabel.Size = UDim2.new(1, 0, 0, 18)
+HopLabel.Position = UDim2.new(0, 0, 0.70, 0)
+HopLabel.BackgroundTransparency = 1
+HopLabel.Text = "serverhop 40s"
+HopLabel.TextColor3 = Color3.fromRGB(120, 120, 120)
+HopLabel.Font = Enum.Font.Gotham
+HopLabel.TextSize = 11
+HopLabel.TextXAlignment = Enum.TextXAlignment.Center
+
+--// GET KILLS
+local function getKills()
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then return 0 end
+	for _, v in ipairs(stats:GetChildren()) do
+		if v.Name:lower():find("kill") then
+			return v.Value
+		end
+	end
+	return 0
+end
+
+--// SERVERHOP RAMAI (16–17 PRIORITY)
+local function serverHopSmart()
+	local url = "https://games.roblox.com/v1/games/"..PlaceId.."/servers/Public?sortOrder=Desc&limit=100"
+
+	local success, result = pcall(function()
+		return HttpService:JSONDecode(game:HttpGet(url))
+	end)
+
+	if not success or not result or not result.data then return end
+
+	local bestServer
+
+	for _, server in ipairs(result.data) do
+		if server.id ~= game.JobId and server.playing < server.maxPlayers then
+			local p = server.playing
+			if p >= 16 and p <= 17 then
+				bestServer = server
+				break
+			end
+		end
+	end
+
+	if not bestServer then
+		for _, server in ipairs(result.data) do
+			if server.id ~= game.JobId and server.playing < server.maxPlayers then
+				bestServer = server
+				break
+			end
+		end
+	end
+
+	if bestServer then
+		TeleportService:TeleportToPlaceInstance(PlaceId, bestServer.id, player)
+	end
+end
+
+--// MAIN LOOP
+task.spawn(function()
+	local t = hopDelay
+	while true do
+		KillLabel.Text = "Kills: " .. tostring(getKills())
+		HopLabel.Text = "serverhop " .. t .. "s"
+
+		task.wait(1)
+		t -= 1
+
+		if t <= 0 then
+			HopLabel.Text = "teleporting..."
+			task.wait(0.3)
+			serverHopSmart()
+			t = hopDelay
+		end
+	end
+end)
+
+--// AUTO KILL
+task.spawn(function()
+	while autoKill do
+		local char = player.Character
+		if char then
+			local r = char:FindFirstChild("RightHand")
+			local l = char:FindFirstChild("LeftHand")
+			if r and l then
+				for _, v in ipairs(Players:GetPlayers()) do
+					if v ~= player and not whitelist[v.Name] then
+						local root = v.Character and v.Character:FindFirstChild("HumanoidRootPart")
+						if root then
+							pcall(function()
+								firetouchinterest(r, root, 1)
+								firetouchinterest(l, root, 1)
+								firetouchinterest(r, root, 0)
+								firetouchinterest(l, root, 0)
+							end)
+						end
+					end
+				end
+			end
+		end
+		task.wait(0.1)
+	end
+end)
+
+--// AUTO PUNCH
+task.spawn(function()
+	while autoPunch do
+		local char = player.Character
+		if char then
+			local tool = player.Backpack:FindFirstChild("Punch") or char:FindFirstChild("Punch")
+			if tool then
+				if tool.Parent ~= char then
+					tool.Parent = char
+				end
+				pcall(function()
+					player.muscleEvent:FireServer("punch", "rightHand")
+					player.muscleEvent:FireServer("punch", "leftHand")
+				end)
+			end
+		end
+		task.wait(0.15)
+	end
+end)
